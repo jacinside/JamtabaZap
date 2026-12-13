@@ -1,6 +1,7 @@
 #include "FFMpegMuxer.h"
 #include <QThread>
 
+#include <algorithm>
 #include <cstring>
 
 #include <QDebug>
@@ -357,7 +358,10 @@ bool FFMpegMuxer::addVideoStream(AVCodecID codecID, AVDictionary **opts)
     // among them, which adds no delay.
     codecContext->thread_count = 0;
 
-    codecContext->gop_size = continuousMode ? 3000 : 30; // emit one intra frame every N frames at most
+    // Continuous mode: an IDR on request at each interval start, and one every 2 s besides. With one
+    // per interval the stream had nowhere to cut but the interval start: the bot's HLS segments
+    // (live page, OBS) lasted a whole interval and the tile froze while the next one was written.
+    codecContext->gop_size = continuousMode ? std::max(1, static_cast<int>(videoFrameRate) * 2) : 30;
     codecContext->pix_fmt = AV_PIX_FMT_YUV420P;
 
     if (codecContext->codec_id == AV_CODEC_ID_H264) {
@@ -373,7 +377,7 @@ bool FFMpegMuxer::addVideoStream(AVCodecID codecID, AVDictionary **opts)
             av_dict_set(opts, "tune", "zerolatency", 0);
             av_dict_set(opts, "profile", "baseline", 0);
             av_dict_set(opts, "forced-idr", "1", 0);
-            av_dict_set(opts, "x264-params", "scenecut=0", 0); // key frames only at the interval start
+            av_dict_set(opts, "x264-params", "scenecut=0", 0); // key frames only where asked and every gop_size
         }
     }
 

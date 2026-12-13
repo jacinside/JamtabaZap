@@ -16,7 +16,6 @@ Un fork de [JamTaba](https://github.com/elieserdejesus/JamTaba), basado en [la v
 ## Instalación
 
 - **Windows:** descomprimí el zip y abrí `JamtabaZap.exe`. Necesita un driver ASIO; si tu interfaz no tiene, sirve [ASIO4ALL](https://www.asio4all.org/). El programa no está firmado, así que SmartScreen muestra un aviso: elegí "Más información" y después "Ejecutar de todas formas".
-- **macOS:** versión para Intel, que también corre en Apple Silicon con Rosetta. No está firmada: la primera vez abrila con clic derecho > Abrir.
 - **Linux:** un solo archivo, `JamtabaZap-x86_64.AppImage`, para distribuciones de 64 bits. Trae las librerías que necesita; no hay que instalar nada.
   1. Hacelo ejecutable: clic derecho, Propiedades > Permisos, y marcá "Permitir ejecutar el archivo como un programa". O en una terminal: `chmod +x JamtabaZap-x86_64.AppImage`
   2. Abrilo con doble clic, o con `./JamtabaZap-x86_64.AppImage`
