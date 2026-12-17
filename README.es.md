@@ -30,6 +30,12 @@ La [guía de uso de JamTaba](https://github.com/elieserdejesus/JamTaba/wiki/Jamt
 - Se pueden usar plugins VST2 dentro de JamtabaZap. JamtabaZap también existe como plugin VST2 para Windows de 64 bits; todavía no hay versión de plugin para Mac.
 - HD usa mucha CPU en computadoras viejas. Cuando el codificador no da abasto se saltean cuadros: elegí VGA o SD si tu computadora no llega.
 
+## Qué informa
+
+Mientras estás en una sala, JamtabaZap le informa al servicio de NinjamZap (`api.ninjamzap.com`) la dirección de la sala, tu nombre NINJAM y que usás JamtabaZap en una computadora. Así aparecés en la lista de salas de las apps de NinjamZap y se avisa a quienes siguen la sala. El servicio deduce tu país y tu ciudad aproximada de tu dirección IP.
+
+También manda un identificador al azar, creado una sola vez por instalación, que sirve para contar cuántas personas usan JamtabaZap. Se guarda en `install_id.txt`, en la carpeta de configuración de JamtabaZap; si borrás el archivo, se crea uno nuevo.
+
 ## Créditos y licencia
 
 Todo el crédito de JamTaba es de su autor, Elieser de Jesus, y de sus colaboradores, y de defterai por la versión sobre la que se construye este fork. JamtabaZap lo desarrolla Javier Cordero, creador de [NinjamZap](https://www.ninjamzap.com): suma video H.264 sincronizado para las salas de NinjamZap, ajustes de calidad de video y audio, video al paso del voice chat y soporte de plugins VST2 con FST. Ese código está bajo la GPL 3 o posterior; el heredado de JamTaba mantiene sus términos originales. Los detalles están en [LICENSES.md](LICENSES.md).

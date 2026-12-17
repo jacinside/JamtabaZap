@@ -30,6 +30,12 @@ JamTaba's [user guide](https://github.com/elieserdejesus/JamTaba/wiki/Jamtaba's-
 - VST2 plugins can be used inside JamtabaZap. JamtabaZap itself is also available as a VST2 plugin for 64-bit Windows; there's no plugin version for macOS yet.
 - HD takes a lot of CPU on older computers. When the encoder can't keep up, frames are skipped: choose VGA or SD if your computer struggles.
 
+## What it reports
+
+While you're in a room, JamtabaZap tells the NinjamZap service (`api.ninjamzap.com`) the room's address, your NINJAM name and that you use JamtabaZap on a desktop. This shows you in the NinjamZap apps' room list and notifies the people who follow the room. The service works out your country and approximate city from your IP address.
+
+It also sends a random id made once per installation, used to count how many people use JamtabaZap. It's kept in `install_id.txt`, in the JamtabaZap settings folder; delete the file to get a new one.
+
 ## Credits and license
 
 All credit for JamTaba goes to its author, Elieser de Jesus, and its contributors, and to defterai for the version this fork builds on.

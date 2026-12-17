@@ -27,7 +27,7 @@ private:
     QNetworkAccessManager *http = nullptr; // made on the first report: none at all when nothing is reported
     QTimer heartbeat;
     QString baseUrl;
-    QString sessionId;
+    QString sessionId; // the install id, so that a guest who starts the app again is still one person
     QString host;
     quint16 port = 0;
     QString userName;

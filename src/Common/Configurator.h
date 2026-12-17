@@ -34,6 +34,9 @@ public:
 
     QString getPrivateServersFilePath() const;
 
+    // A random id for this installation, the same in the standalone app and the plugin
+    static QString getInstallId();
+
     // Presets
     QString getPresetPath(const QString &JsonFile); // used by Settings
     QStringList getPresetFilesNames(bool fullpath); // all the files names in a folder
@@ -47,6 +50,7 @@ protected:
 private:
     static const QString PRESETS_FOLDER_NAME;
     static const QString CACHE_FOLDER_NAME;
+    static const QString INSTALL_ID_FILE_NAME;
     static const QString LOG_CONFIG_FILE_NAME;
     static const QString PRIVATE_SERVERS_FILE_NAME;
     static const QString THEMES_FOLDER_NAME;

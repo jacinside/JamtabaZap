@@ -6,8 +6,9 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
-#include <QUuid>
 #include <QDebug>
+
+#include "Configurator.h"
 
 using login::PresenceReporter;
 
@@ -18,8 +19,7 @@ const int HEARTBEAT_MS = 2 * 60 * 1000; // the backend forgets a presence after 
 
 PresenceReporter::PresenceReporter(QObject *parent) :
     QObject(parent),
-    heartbeat(this),
-    sessionId(QUuid::createUuid().toString(QUuid::WithoutBraces))
+    heartbeat(this)
 {
     // Automation never reports to the real backend, only to the one it's given.
     const QString testUrl = qEnvironmentVariable("JT_TEST_PRESENCE_URL");
@@ -65,7 +65,10 @@ void PresenceReporter::post(const QString &path, bool withSession)
         { "port", int(port) },
         { "ninjamUsername", userName },
     };
-    if (withSession) { // the disconnect takes only the three above: the backend refuses anything else
+    if (withSession) {
+        if (sessionId.isEmpty())
+            sessionId = Configurator::getInstallId();
+        // the disconnect takes only the three above: the backend refuses anything else
         body["sessionId"] = sessionId;
         body["platform"] = QStringLiteral("jamtaba");
         body["formFactor"] = QStringLiteral("desktop");

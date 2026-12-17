@@ -6,6 +6,8 @@
 
 #include "Configurator.h"
 #include <QFile>
+#include <QSaveFile>
+#include <QUuid>
 #include <QDebug>
 #include <QApplication>
 #include <QStandardPaths>
@@ -23,6 +25,7 @@ const QString Configurator::APP_NAME = QStringLiteral("JamtabaZap");
 
 const QString Configurator::PRESETS_FOLDER_NAME = "Presets";
 const QString Configurator::CACHE_FOLDER_NAME = "Cache";
+const QString Configurator::INSTALL_ID_FILE_NAME = "install_id.txt";
 const QString Configurator::LOG_CONFIG_FILE_NAME = "logging.ini";
 const QString Configurator::THEMES_FOLDER_NAME = "Themes";
 const QString Configurator::THEMES_FOLDER_IN_RESOURCES = ":/css/themes";
@@ -285,6 +288,25 @@ void Configurator::adoptBetaSettings()
     }
 
     qInfo() << "Settings brought over from" << oldBaseDir.absolutePath();
+}
+
+QString Configurator::getInstallId()
+{
+    const QString path = getApplicationDataDir().absoluteFilePath(INSTALL_ID_FILE_NAME);
+
+    QFile file(path);
+    if (file.open(QIODevice::ReadOnly)) {
+        const QUuid saved(QString::fromLatin1(file.read(64)).trimmed());
+        if (!saved.isNull())
+            return saved.toString(QUuid::WithoutBraces);
+        file.close();
+    }
+
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    QSaveFile newFile(path);
+    if (!newFile.open(QIODevice::WriteOnly) || newFile.write(id.toLatin1()) < 0 || !newFile.commit())
+        qWarning() << "Couldn't save the install id:" << newFile.errorString();
+    return id;
 }
 
 QDir Configurator::createPresetsDir(const QDir &baseDir)

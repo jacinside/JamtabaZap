@@ -232,7 +232,8 @@ class Jamtaba:
         if marks:
             env["JT_TEST_AVMARKS"] = marks if isinstance(marks, str) else "1"
         env.update(extra_env or {})
-        self.proc = subprocess.Popen([APP], cwd=self.dir, env=env, stdout=open(self.log_path, "w"), stderr=subprocess.STDOUT)
+        self.env = env
+        self.launch()
         self.name = name
         time.sleep(6)
         if self.proc.poll() is not None:
@@ -252,6 +253,14 @@ class Jamtaba:
     def errors(self):
         return re.findall(r"(?:Could not open video codec|Error encoding video frame|Can't open the video decoder|"
                           r"GUID is not in map|error decoding video frame)[^\n]*", self.log())
+
+    def launch(self):
+        self.proc = subprocess.Popen([APP], cwd=self.dir, env=self.env, stdout=open(self.log_path, "a"), stderr=subprocess.STDOUT)
+
+    def restart(self):
+        self.stop()
+        open(self.control, "w").close()
+        self.launch()
 
     def alive(self):
         return self.proc.poll() is None
@@ -777,6 +786,29 @@ def s_presence(ctx):
     ctx.server = None
     check(len(wait("/presence/disconnected", 2)) == 2, "a lost connection also reports the leave")
     check(ctx.jt.alive(), "no crash")
+
+    ctx.server = Server(ctx.dir)
+    ctx.jt.restart()
+    time.sleep(3)
+    n = sum(p == "/presence/connected" for _, p, _ in posts)
+    ctx.jt.connect(ctx.server.port)
+    reopened = wait("/presence/connected", n + 1)
+    check(len(reopened) > n and reopened[-1]["sessionId"] == first["sessionId"],
+          "after closing and opening the app it's still the same guest")
+
+    other = Jamtaba(ctx.dir, name="other", marks=False,
+                    extra_env=dict(JT_TEST_PRESENCE_URL=url, JT_TEST_PRESENCE_HEARTBEAT_MS="5000"))
+    try:
+        time.sleep(3)
+        other.connect(ctx.server.port)
+        deadline = time.time() + 20
+        ids = []
+        while time.time() < deadline and not ids:
+            ids = [b["sessionId"] for _, p, b in posts if p == "/presence/connected" and b["ninjamUsername"] == "other"]
+            time.sleep(0.2)
+        check(ids and ids[0] != first["sessionId"], "and another installation is another guest")
+    finally:
+        other.stop()
 
 
 def s_slow_login(ctx):
