@@ -892,7 +892,7 @@ def s_private_rooms(ctx):
     ctx.sniff.chat(first)
     outside = Sniffer(ctx.server.port, name="outside")
     ctx.cleanup.append(outside.stop)
-    ctx.jt = Jamtaba(ctx.dir, marks=False, extra_env=dict(JT_TEST_PRESENCE_URL=url,
+    ctx.jt = Jamtaba(ctx.dir, marks=False, extra_env=dict(JT_TEST_PRESENCE_URL=url, JT_TEST_CAMERA="640x480@30",
                                                           JT_TEST_PRIVATE_ROOMS=f"localhost:{ctx.server.port}"))
 
     def wait_log(text, mark, seconds=15):

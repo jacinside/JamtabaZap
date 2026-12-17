@@ -36,6 +36,21 @@ end
 watch()
 """
 
+PROBE = """
+local log = io.open([[%s]], "a")
+local start = reaper.time_precise()
+local function watch()
+  if reaper.time_precise() - start > 3 then
+    local _, mode = reaper.GetAudioDeviceInfo("MODE", "")
+    log:write("running ", tostring(reaper.Audio_IsRunning()), " ", mode, "\\n")
+    log:close()
+    return
+  end
+  reaper.defer(watch)
+end
+watch()
+"""
+
 SCREENSHOT = """
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
@@ -47,6 +62,36 @@ $i.Save('%s')
 
 def screenshot(path):
     subprocess.run(["powershell", "-NoProfile", "-Command", SCREENSHOT % path], timeout=60)
+
+
+def configure(folder, mode):
+    with open(os.path.join(folder, "reaper.ini"), "w") as f:
+        f.write(f"[REAPER]\nvstpath64={os.path.dirname(os.path.abspath(suite.VST))}\n"
+                f"[audioconfig]\nmode={mode}\ndummy_srate=48000\ndummy_blocksize=512\n")
+
+
+def find_audio(folder, out):
+    """There's no sound card: the number of the audio system that runs without one, REAPER's dummy."""
+    for mode in range(10):
+        notes = os.path.join(out, f"audio-{mode}.txt")
+        open(notes, "w").close()
+        configure(folder, mode)
+        with open(os.path.join(folder, "Scripts", "__startup.lua"), "w") as f:
+            f.write(PROBE % notes)
+        proc = subprocess.Popen([os.path.join(folder, "reaper.exe"), "-nosplash", "-newinst"])
+        text, deadline = "", time.time() + 20
+        while not text.endswith("\n") and time.time() < deadline:
+            time.sleep(0.5)
+            with open(notes) as f:
+                text = f.read()
+        if not text:
+            screenshot(os.path.join(out, f"audio-{mode}.png"))
+        proc.kill()
+        proc.wait(10)
+        print(f"    audio system {mode}: {text.strip() or 'no answer'}", flush=True)
+        if text.startswith("running 1"):
+            return mode
+    return None
 
 
 def main():
@@ -61,9 +106,11 @@ def main():
     control = os.path.join(out, "control.txt")
     open(control, "w").close()
     open(notes, "w").close()
-    with open(os.path.join(folder, "reaper.ini"), "w") as f:
-        f.write(f"[REAPER]\nvstpath64={os.path.dirname(os.path.abspath(suite.VST))}\n")
     os.makedirs(os.path.join(folder, "Scripts"), exist_ok=True)
+    mode = find_audio(folder, out)
+    if mode is None:
+        sys.exit("no audio system runs in REAPER here")
+    configure(folder, mode)
     with open(os.path.join(folder, "Scripts", "__startup.lua"), "w") as f:
         f.write(STARTUP % notes)
 
