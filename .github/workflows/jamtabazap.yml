@@ -10,6 +10,8 @@ on:
     inputs:
       builds_from:
         description: Only run the Windows tests, with the builds of this run id
+      scenarios:
+        description: Scenarios of the suite to run there (words of their names), instead of the usual ones
 
 env:
   JAMTABA_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('3.0.0-dev.{0}', github.run_number) }}
@@ -127,9 +129,10 @@ jobs:
         env:
           JT_WIPE_SETTINGS: 1
           PYTHONUTF8: 1
+          SCENARIOS: ${{ inputs.scenarios }}
         run: |
           export JT_VST_HOST="$(find bin -name vstsmoke.exe)" JT_VST="$(find bin -name JamtabaZapVST.dll)" JT_SERVER_EXE="$(find bin -name ninjamsrv.exe)"
-          python tests/ninjamzap/suite.py "code dialog" "private rooms" "presence" "simulated camera" "rejoin" "video preset change"
+          python tests/ninjamzap/suite.py ${SCENARIOS:-code private presence simulated rejoin change}
       - name: REAPER
         if: ${{ !cancelled() }}
         shell: bash

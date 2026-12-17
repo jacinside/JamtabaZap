@@ -64,6 +64,10 @@ def screenshot(path):
     subprocess.run(["powershell", "-NoProfile", "-Command", SCREENSHOT % path], timeout=60)
 
 
+def command(folder):
+    return [os.path.join(folder, "reaper.exe"), "-cfgfile", os.path.join(folder, "reaper.ini"), "-nosplash", "-newinst"]
+
+
 def configure(folder, mode):
     with open(os.path.join(folder, "reaper.ini"), "w") as f:
         f.write(f"[REAPER]\nvstpath64={os.path.dirname(os.path.abspath(suite.VST))}\n"
@@ -78,7 +82,7 @@ def find_audio(folder, out):
         configure(folder, mode)
         with open(os.path.join(folder, "Scripts", "__startup.lua"), "w") as f:
             f.write(PROBE % notes)
-        proc = subprocess.Popen([os.path.join(folder, "reaper.exe"), "-nosplash", "-newinst"])
+        proc = subprocess.Popen(command(folder))
         text, deadline = "", time.time() + 20
         while not text.endswith("\n") and time.time() < deadline:
             time.sleep(0.5)
@@ -126,7 +130,7 @@ def main():
     server = Server(out)
     sniff = Sniffer(server.port)
     env = dict(os.environ, JT_TEST_CONTROL=control, JT_TEST_CAMERA="1280x720@30")
-    proc = subprocess.Popen([os.path.join(folder, "reaper.exe"), "-nosplash", "-newinst"], env=env,
+    proc = subprocess.Popen(command(folder), env=env,
                             stdout=open(os.path.join(out, "plugin.log"), "w"), stderr=subprocess.STDOUT)
     try:
         check(wait_note("plugin 0", 90), "REAPER starts and loads the plugin")
