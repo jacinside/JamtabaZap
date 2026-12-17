@@ -64,6 +64,15 @@ def check(ok, what):
         raise Failed(what)
 
 
+def clear(folder):
+    """Deletes it with everything inside, also the read-only files the app exports, which Windows keeps."""
+    for parent, _, files in os.walk(folder):
+        for name in files:
+            os.chmod(os.path.join(parent, name), 0o600)
+    if os.path.exists(folder):
+        shutil.rmtree(folder)
+
+
 class Server:
     count = 0
 
@@ -107,7 +116,7 @@ class Server:
             self.port = free.getsockname()[1]
         with open(os.path.join(workdir, "motd-private.txt"), "w") as f:
             f.write("Welcome to your private room.\n")
-        with open(os.path.join(workdir, "server.cfg"), "w") as f:
+        with open(os.path.join(workdir, "server.cfg"), "w", newline="\n") as f:
             f.write(self.config(self.port, video, extra.replace("/opt/ninjam/", "")))
         self.proc = subprocess.Popen([os.path.abspath(SERVER_EXE), "server.cfg"], cwd=workdir, stdin=subprocess.DEVNULL,
                                      stdout=open(os.path.join(workdir, "server.log"), "a"), stderr=subprocess.STDOUT)
@@ -255,7 +264,7 @@ class Jamtaba:
             if os.environ.get("JT_WIPE_SETTINGS") != "1":
                 raise Failed("this would clear JamtabaZap's settings: set JT_WIPE_SETTINGS=1 if that's fine")
             base = os.path.join(os.environ["APPDATA"], "JamtabaZap")
-            shutil.rmtree(base, ignore_errors=True)
+            clear(base)
             data = os.path.join(base, "VstPlugin")
             os.makedirs(self.dir)
         else:
@@ -269,8 +278,7 @@ class Jamtaba:
                 json.dump(cfg, out)
         self.control = os.path.join(self.dir, "control.txt")
         open(self.control, "w").close()
-        self.out_path = os.path.join(workdir, f"{name}.log")
-        self.log_path = os.path.join(data, "log.txt") if WINDOWS else self.out_path
+        self.log_path = os.path.join(workdir, f"{name}.log")
         env = dict(os.environ, HOME=os.path.join(self.dir, "home"), CFFIXED_USER_HOME=os.path.join(self.dir, "home"),
                    JT_TEST_CONTROL=self.control)
         env["QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM"] = "1"
@@ -285,7 +293,7 @@ class Jamtaba:
             check(False, f"Jamtaba exited at startup (code {self.proc.returncode}, log tail: {self.log()[-120:]!r})")
 
     def cmd(self, line):
-        with open(self.control, "a") as f:
+        with open(self.control, "a", newline="\n") as f:
             f.write(line + "\n")
 
     def connect(self, port):
@@ -301,7 +309,7 @@ class Jamtaba:
 
     def launch(self):
         command = [os.path.abspath(VST_HOST), os.path.abspath(VST), "run"] if WINDOWS else [APP]
-        self.proc = subprocess.Popen(command, cwd=self.dir, env=self.env, stdout=open(self.out_path, "a"), stderr=subprocess.STDOUT)
+        self.proc = subprocess.Popen(command, cwd=self.dir, env=self.env, stdout=open(self.log_path, "a"), stderr=subprocess.STDOUT)
 
     def restart(self):
         self.stop()
@@ -325,8 +333,6 @@ class Jamtaba:
         return 0
 
     def stop(self):
-        if WINDOWS and os.path.exists(self.log_path):  # the next one clears that folder
-            shutil.copy(self.log_path, os.path.join(self.dir, f"log-{time.time():.0f}.txt"))
         if self.alive():
             self.proc.terminate()
             try:
@@ -874,7 +880,7 @@ def s_private_rooms(ctx):
     first, second, retired = room_code("K7QM2"), room_code("AB0C1"), room_code("ZZZZZ")
     forged = first[:-1] + ("0" if first[-1] != "0" else "1")
     revoked = os.path.join(ctx.dir, "revoked.txt")
-    with open(revoked, "w") as f:
+    with open(revoked, "w", newline="\n") as f:
         f.write("# ninjamzap revoked room codes v1\n" + hmac.new(ROOM_SECRET.encode(), f"revoked:{retired}".encode(), hashlib.sha1).hexdigest()[:16] + "\n")
     ctx.server = Server(ctx.dir, files=[revoked],
                         extra="MOTDFile /opt/ninjam/motd-private.txt\n"

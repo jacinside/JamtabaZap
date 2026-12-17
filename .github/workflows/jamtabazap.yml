@@ -7,12 +7,16 @@ on:
     branches: [main, 'feature/**']
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      builds_from:
+        description: Only run the Windows tests, with the builds of this run id
 
 env:
   JAMTABA_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('3.0.0-dev.{0}', github.run_number) }}
 
 jobs:
   windows-x64:
+    if: ${{ !inputs.builds_from }}
     runs-on: ubuntu-latest
     container:
       image: defter/jamtaba-win64:v5.15.7
@@ -39,6 +43,7 @@ jobs:
           if-no-files-found: error
 
   windows-vst-plugin:
+    if: ${{ !inputs.builds_from }}
     runs-on: ubuntu-latest
     container:
       image: defter/jamtaba-win64:v5.15.7
@@ -94,18 +99,26 @@ jobs:
   # The plugin in a room of a local server, with a simulated camera and driven by the same suite as on the Mac.
   windows-vst-e2e:
     needs: windows-vst-plugin
+    if: ${{ !cancelled() && (needs.windows-vst-plugin.result == 'success' || inputs.builds_from) }}
     runs-on: windows-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
         with:
           name: JamtabaZapVST-windows-x64
           path: bin
+          run-id: ${{ inputs.builds_from || github.run_id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v7
         with:
           name: windows-test-server
           path: bin
+          run-id: ${{ inputs.builds_from || github.run_id }}
+          github-token: ${{ github.token }}
       - name: FFmpeg, to look at the video sent
         shell: bash
         run: choco install ffmpeg -y --no-progress | tail -3
@@ -125,6 +138,7 @@ jobs:
           include-hidden-files: true
 
   linux-x64:
+    if: ${{ !inputs.builds_from }}
     runs-on: ubuntu-latest
     container:
       image: defter/jamtaba-linux:v5.15.7
