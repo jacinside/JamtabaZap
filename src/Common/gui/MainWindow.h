@@ -22,6 +22,7 @@ class ChatPanel;
 class InactivityDetector;
 class LocalTrackGroupView;
 class CameraFrameGrabber;
+class TestCamera;
 class VideoWidget;
 class BusyDialog;
 class LooperWindow;
@@ -203,6 +204,7 @@ protected:
 
     QCamera *camera;
     CameraFrameGrabber *videoFrameGrabber;
+    TestCamera *testCamera = nullptr; // automation only
     VideoWidget *cameraView;
     QComboBox *cameraCombo;
     QVBoxLayout *cameraLayout;
@@ -283,6 +285,7 @@ protected slots:
 private:
     void initializeTestControl();
     void runTestCommand(const QStringList &args);
+    void driveCodeDialog(const QString &picture, const QStringList &texts);
     void addVideoChannel();
     LocalTrackGroupView *getVideoChannel() const;
     void takeOutLocalChannel(LocalTrackGroupView *channel);

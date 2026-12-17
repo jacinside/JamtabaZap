@@ -2,11 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Loads the VST2 plugin the way a DAW does, on real Windows: checks what it tells the host, opens
 // its editor, runs audio through it for a while and closes it. Exits non-zero at the first failure.
+// With "run" as the second argument it stays open until it's killed, for suite.py to drive the plugin.
 #include <windows.h>
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <thread>
 
 #define FST_DONT_DEPRECATE_UNKNOWN
 #include "fst.h"
@@ -42,7 +46,8 @@ static VstIntPtr VSTCALLBACK host(AEffect *, int opcode, int index, VstIntPtr, v
 
 int main(int argc, char **argv)
 {
-    check(argc == 2, "usage: vstsmoke plugin.dll");
+    check(argc == 2 || argc == 3, "usage: vstsmoke plugin.dll [run]");
+    const bool untilKilled = argc == 3 && !strcmp(argv[2], "run");
     HMODULE dll = LoadLibraryA(argv[1]);
     if (!dll)
         printf("LoadLibrary error %lu\n", GetLastError());
@@ -83,32 +88,47 @@ int main(int argc, char **argv)
     check(call(effEditGetRect, 0, 0, &rect, 0) == 1 && rect, "the editor has a size");
     check(rect->right - rect->left > 100 && rect->bottom - rect->top > 100, "and it isn't empty");
 
-    static float in[4][256], out[2][256];
-    float *inputs[4] = {in[0], in[1], in[2], in[3]};
-    float *outputs[2] = {out[0], out[1]};
     timeInfo.sampleRate = 48000;
     timeInfo.tempo = 120;
 
-    double phase = 0;
+    // In its own thread and at the pace of a sound card, as in a DAW: a dialog of the plugin holds the
+    // loop below, but not the audio.
+    std::atomic<bool> playing { true };
+    std::atomic<int> blocks { 0 };
+    std::thread audio([&]() {
+        static float in[4][256], out[2][256];
+        float *inputs[4] = {in[0], in[1], in[2], in[3]};
+        float *outputs[2] = {out[0], out[1]};
+        double phase = 0;
+        const auto start = std::chrono::steady_clock::now();
+        while (playing) {
+            const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+            while (playing && blocks * 256.0 / 48000 < elapsed.count()) {
+                for (int i = 0; i < 256; ++i) {
+                    in[0][i] = in[1][i] = 0.25f * static_cast<float>(sin(phase));
+                    phase += 2 * 3.14159265 * 440 / 48000;
+                }
+                effect->processReplacing(effect, inputs, outputs, 256);
+                ++blocks;
+            }
+            Sleep(1);
+        }
+    });
+
     const DWORD start = GetTickCount();
-    int blocks = 0;
-    while (GetTickCount() - start < 15000) {
+    while (untilKilled || GetTickCount() - start < 15000) {
         MSG message;
         while (PeekMessageA(&message, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&message);
             DispatchMessageA(&message);
         }
-        for (int i = 0; i < 256; ++i) {
-            in[0][i] = in[1][i] = 0.25f * static_cast<float>(sin(phase));
-            phase += 2 * 3.14159265 * 440 / 48000;
-        }
-        effect->processReplacing(effect, inputs, outputs, 256);
         call(effEditIdle, 0, 0, nullptr, 0);
         call(effIdle, 0, 0, nullptr, 0);
-        ++blocks;
         Sleep(5);
     }
-    printf("processed %d blocks\n", blocks);
+    playing = false;
+    audio.join();
+    printf("processed %d blocks\n", blocks.load());
     check(blocks > 100, "audio ran with the editor open");
 
     call(effEditClose, 0, 0, nullptr, 0);

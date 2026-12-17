@@ -11,6 +11,10 @@ checks what reaches the wire (Sniffer) and what ninjamzap-core's real receiver d
   python3 -I suite.py                   # all scenarios
   python3 -I suite.py wire sync         # scenarios whose name contains a word
   python3 -I suite.py --list
+
+On Windows it tests the VST2 plugin: JT_VST_HOST is peers/vstsmoke.cpp's executable, JT_VST the plugin
+and JT_SERVER_EXE a native ninjamsrv. It needs no camera and no sound card there. It clears the user's
+JamtabaZap settings, so it only runs with JT_WIPE_SETTINGS=1 (a throwaway machine).
 """
 import array
 import hashlib
@@ -41,6 +45,9 @@ AUDIO_DEVICE = "BlackHole 2ch"
 BPM, BPI = 120, 16
 INTERVAL = 60.0 / BPM * BPI
 USER = "jamtaba"
+WINDOWS = os.name == "nt"
+VST_HOST, VST = os.environ.get("JT_VST_HOST"), os.environ.get("JT_VST")
+SERVER_EXE = os.environ.get("JT_SERVER_EXE")
 
 
 class Failed(Exception):
@@ -62,13 +69,14 @@ class Server:
 
     def __init__(self, workdir, video=True, extra="", files=()):
         Server.count += 1
+        self.proc = None
+        if SERVER_EXE:
+            self.start_native(workdir, video, extra)
+            return
         self.name = f"nz-jtsuite-{os.getpid()}-{Server.count}"
         cfg = os.path.join(workdir, "server.cfg")
         with open(cfg, "w") as f:
-            f.write(f"Port 2049\nMaxUsers 8\nMaxChannels 32 8\nAnonymousUsers yes\nAnonymousUsersCanChat yes\n"
-                    f"AnonymousMaskIP no\nAllowVideoChannels {'yes' if video else 'no'}\nSendBufferKB 2048\n"
-                    f"RecvBufferKB 1024\nACL 0.0.0.0/0 allow\nDefaultTopic suite\nDefaultBPM {BPM}\nDefaultBPI {BPI}\n"
-                    f"SetVotingThreshold 1\nSetVotingVoteTimeout 60\n{extra}")
+            f.write(self.config(2049, video, extra))
         subprocess.run(["docker", "run", "--rm", "-d", "--name", self.name, "-p", "0:2049", "-w", "/opt/ninjam",
                         "--entrypoint", "ninjamsrv", "-v", f"{cfg}:/opt/ninjam/test.cfg:ro",
                         *[a for f in files for a in ("-v", f"{f}:/opt/ninjam/{os.path.basename(f)}:ro")], IMAGE, "test.cfg"],
@@ -84,6 +92,28 @@ class Server:
             self.stop()
             raise Failed(f"no port mapping for the server: {logs.stdout[-300:]}{logs.stderr[-300:]}")
         self.port = int(out.splitlines()[0].rsplit(":", 1)[1])
+        self.wait_until_up()
+
+    @staticmethod
+    def config(port, video, extra):
+        return (f"Port {port}\nMaxUsers 8\nMaxChannels 32 8\nAnonymousUsers yes\nAnonymousUsersCanChat yes\n"
+                f"AnonymousMaskIP no\nAllowVideoChannels {'yes' if video else 'no'}\nSendBufferKB 2048\n"
+                f"RecvBufferKB 1024\nACL 0.0.0.0/0 allow\nDefaultTopic suite\nDefaultBPM {BPM}\nDefaultBPI {BPI}\n"
+                f"SetVotingThreshold 1\nSetVotingVoteTimeout 60\n{extra}")
+
+    def start_native(self, workdir, video, extra):
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            self.port = free.getsockname()[1]
+        with open(os.path.join(workdir, "motd-private.txt"), "w") as f:
+            f.write("Welcome to your private room.\n")
+        with open(os.path.join(workdir, "server.cfg"), "w") as f:
+            f.write(self.config(self.port, video, extra.replace("/opt/ninjam/", "")))
+        self.proc = subprocess.Popen([os.path.abspath(SERVER_EXE), "server.cfg"], cwd=workdir, stdin=subprocess.DEVNULL,
+                                     stdout=open(os.path.join(workdir, "server.log"), "a"), stderr=subprocess.STDOUT)
+        self.wait_until_up()
+
+    def wait_until_up(self):
         deadline = time.time() + 10
         while time.time() < deadline:
             try:
@@ -95,6 +125,10 @@ class Server:
         raise Failed("server didn't start")
 
     def stop(self):
+        if self.proc:
+            self.proc.kill()
+            self.proc.wait(5)
+            return
         subprocess.run(["docker", "rm", "-f", self.name], capture_output=True)
 
 
@@ -217,7 +251,15 @@ class Sniffer(threading.Thread):
 class Jamtaba:
     def __init__(self, workdir, name=USER, marks=True, extra_env=None):
         self.dir = os.path.join(workdir, name)
-        data = os.path.join(self.dir, "home/Library/Application Support/JamtabaZap")
+        if WINDOWS:  # Qt asks the system for this folder: no environment variable moves it
+            if os.environ.get("JT_WIPE_SETTINGS") != "1":
+                raise Failed("this would clear JamtabaZap's settings: set JT_WIPE_SETTINGS=1 if that's fine")
+            base = os.path.join(os.environ["APPDATA"], "JamtabaZap")
+            shutil.rmtree(base, ignore_errors=True)
+            data = os.path.join(base, "VstPlugin")
+            os.makedirs(self.dir)
+        else:
+            data = os.path.join(self.dir, "home/Library/Application Support/JamtabaZap")
         os.makedirs(data)
         cfg = dict(masterGain=1, userName=name, translation="en", theme="Navy_nm",
                    audio=dict(sampleRate=48000, bufferSize=256, firstIn=0, lastIn=1, firstOut=0, lastOut=1,
@@ -227,7 +269,8 @@ class Jamtaba:
                 json.dump(cfg, out)
         self.control = os.path.join(self.dir, "control.txt")
         open(self.control, "w").close()
-        self.log_path = os.path.join(workdir, f"{name}.log")
+        self.out_path = os.path.join(workdir, f"{name}.log")
+        self.log_path = os.path.join(data, "log.txt") if WINDOWS else self.out_path
         env = dict(os.environ, HOME=os.path.join(self.dir, "home"), CFFIXED_USER_HOME=os.path.join(self.dir, "home"),
                    JT_TEST_CONTROL=self.control)
         env["QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM"] = "1"
@@ -249,7 +292,7 @@ class Jamtaba:
         self.cmd(f"connect localhost {port} {self.name}")
 
     def log(self):
-        with open(self.log_path, errors="replace") as f:
+        with open(self.log_path, encoding="utf-8", errors="replace") as f:
             return re.sub(r"\x1b\[[0-9;]*m", "", f.read())
 
     def errors(self):
@@ -257,7 +300,8 @@ class Jamtaba:
                           r"GUID is not in map|error decoding video frame)[^\n]*", self.log())
 
     def launch(self):
-        self.proc = subprocess.Popen([APP], cwd=self.dir, env=self.env, stdout=open(self.log_path, "a"), stderr=subprocess.STDOUT)
+        command = [os.path.abspath(VST_HOST), os.path.abspath(VST), "run"] if WINDOWS else [APP]
+        self.proc = subprocess.Popen(command, cwd=self.dir, env=self.env, stdout=open(self.out_path, "a"), stderr=subprocess.STDOUT)
 
     def restart(self):
         self.stop()
@@ -281,6 +325,8 @@ class Jamtaba:
         return 0
 
     def stop(self):
+        if WINDOWS and os.path.exists(self.log_path):  # the next one clears that folder
+            shutil.copy(self.log_path, os.path.join(self.dir, f"log-{time.time():.0f}.txt"))
         if self.alive():
             self.proc.terminate()
             try:
@@ -1253,6 +1299,74 @@ def s_video_presets(ctx):
             ctx.sniff = ctx.jt = ctx.server = None
 
 
+def frame_numbers(path, size):
+    """The number TestCamera draws along the top of each frame of an interval."""
+    w, h = size
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "h264", "-i", path, "-vf", f"crop={w}:{h // 8}:0:0,scale=16:1:flags=area",
+                          "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
+    return [sum((raw[i + bit] > 128) << (15 - bit) for bit in range(16)) for i in range(0, len(raw) // 16 * 16, 16)]
+
+
+def s_simulated_camera(ctx):
+    """Cameras of different sizes and rates, changed during the session: what each one gives arrives in
+    the size and rate of the quality chosen, in order and without skipping what could be sent."""
+    ctx.server = Server(ctx.dir)
+    ctx.sniff = Sniffer(ctx.server.port)
+    ctx.jt = Jamtaba(ctx.dir, marks=False, extra_env=dict(JT_TEST_CAMERA="640x480@30"))
+    ctx.jt.connect(ctx.server.port)
+    ctx.jt.cmd("camera on")
+    for mode, preset in (("640x480@30", 1), ("1920x1080@60", 2), ("1280x720@10", 2)):
+        _, w, h, fps, _ = PRESETS[preset]
+        camera_fps = int(mode.split("@")[1])
+        ctx.jt.cmd(f"testcamera {mode}")
+        ctx.jt.cmd(f"video {preset}")
+        seen = len(ctx.sniff.of(USER, "H264"))
+        check(ctx.sniff.wait_intervals(USER, "H264", seen + 3), f"camera {mode}: video running")
+        time.sleep(1)
+        done = [v for v in ctx.sniff.of(USER, "H264") if v["guid"] in ctx.sniff.ended]
+        path, frames, _ = interval_stream(ctx, done[-1], f"{mode}.h264")
+        check(stream_size(path) == (w, h), f"it arrives in {w}x{h} ({stream_size(path)})")
+        rate = len(frames) / INTERVAL
+        check(abs(rate - fps) <= fps * 0.25, f"at about {fps} fps ({rate:.1f})")
+        numbers = frame_numbers(path, (w, h))
+        steps = [(b - a) % 65536 for a, b in zip(numbers, numbers[1:])]
+        check(numbers and all(s < 1000 for s in steps), "the frames arrive in order")
+        taken = sum(steps) / INTERVAL
+        check(abs(taken - camera_fps) <= camera_fps * 0.2, f"the camera gave about {camera_fps} per second ({taken:.1f})")
+        different = len(set(numbers)) / INTERVAL
+        check(different >= min(fps, camera_fps) * 0.75, f"and {different:.1f} different ones per second were seen")
+        ctx.metrics[mode] = round(different, 1)
+    ctx.jt.cmd("camera off")
+    time.sleep(INTERVAL + 2)
+    seen = len(ctx.sniff.of(USER, "H264"))
+    time.sleep(INTERVAL)
+    check(len(ctx.sniff.of(USER, "H264")) == seen, "no video once it's off")
+    ctx.jt.cmd("camera on")
+    check(ctx.sniff.wait_intervals(USER, "H264", seen + 2), "and it comes back")
+    check(ctx.jt.alive() and not ctx.jt.errors(), "no errors")
+
+
+def s_code_dialog(ctx):
+    """The window that asks for a private room's code, used as a person would."""
+    code = room_code("K7QM2")
+    ctx.server = Server(ctx.dir, extra="MOTDFile /opt/ninjam/motd-private.txt\n"
+                                       "PrivateGroupMode 8\nPrivateGroupLobbySize 20\nPrivateGroupAllowChat no\n"
+                                       f'PrivateGroupPublicPrefix ""\nPrivateGroupTokenSecret {ROOM_SECRET}\n')
+    ctx.sniff = Sniffer(ctx.server.port)
+    ctx.sniff.chat(code)
+    ctx.jt = Jamtaba(ctx.dir, marks=False, extra_env=dict(JT_TEST_PRIVATE_ROOMS=f"localhost:{ctx.server.port}"))
+    picture = os.path.join(ctx.dir, "dialog.png").replace("\\", "/")
+    ctx.jt.cmd(f"codedialog {picture} hello https://www.ninjamzap.com/r/{code}")
+    check(ctx.sniff.wait_intervals(USER, "OGGv", 2), "after a text that isn't a code it asks again, and the link gets into the room")
+    log = ctx.jt.log()
+    check("That isn't a room code" in log, "saying why")
+    check("closed after 2 answers, still open false" in log, "and it closes")
+    ctx.jt.cmd(f"grab {picture.replace('dialog.png', 'room.png')}")
+    time.sleep(2)
+    for name in ("dialog-1.png", "dialog-2.png", "room.png"):
+        check(os.path.exists(os.path.join(ctx.dir, name)), f"{name} was taken")
+
+
 def s_video_preset_change(ctx):
     join(ctx, camera=False)
     ctx.jt.cmd("video 0")
@@ -1524,6 +1638,8 @@ SCENARIOS = [
     ("voice chat sync", s_voice_chat_sync),
     ("video presets", s_video_presets),
     ("video preset change", s_video_preset_change),
+    ("simulated camera", s_simulated_camera),
+    ("code dialog", s_code_dialog),
     ("legacy server camera first", s_legacy_server_camera_first),
     ("legacy server stays sd", s_legacy_server_stays_sd),
     ("audio presets", s_audio_presets),

@@ -57,12 +57,24 @@ jobs:
           test -f release/JamtabaZapVST.dll
           cd ../..
           x86_64-w64-mingw32.static-g++ -std=c++14 -w -Isrc/third_party/fst tests/ninjamzap/peers/vstsmoke.cpp -static -o vstsmoke.exe
+      - uses: actions/checkout@v5
+        with:
+          repository: jacinside/ninjamzap-server
+          path: ninjamzap-server
+      - name: A NINJAM server for the tests
+        shell: bash
+        run: .github/scripts/windows-ninjam-server.sh ninjamzap-server ninjamsrv.exe
       - uses: actions/upload-artifact@v6
         with:
           name: JamtabaZapVST-windows-x64
           path: |
             PROJECTS/VstPlugin/release/JamtabaZapVST.dll
             vstsmoke.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-test-server
+          path: ninjamsrv.exe
           if-no-files-found: error
 
   windows-vst-smoke:
@@ -78,6 +90,39 @@ jobs:
         run: |
           find . -type f
           ./vstsmoke.exe "$(find . -name JamtabaZapVST.dll)"
+
+  # The plugin in a room of a local server, with a simulated camera and driven by the same suite as on the Mac.
+  windows-vst-e2e:
+    needs: windows-vst-plugin
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: JamtabaZapVST-windows-x64
+          path: bin
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-test-server
+          path: bin
+      - name: FFmpeg, to look at the video sent
+        shell: bash
+        run: choco install ffmpeg -y --no-progress | tail -3
+      - name: Suite
+        shell: bash
+        env:
+          JT_WIPE_SETTINGS: 1
+          PYTHONUTF8: 1
+        run: |
+          export JT_VST_HOST="$(find bin -name vstsmoke.exe)" JT_VST="$(find bin -name JamtabaZapVST.dll)" JT_SERVER_EXE="$(find bin -name ninjamsrv.exe)"
+          python tests/ninjamzap/suite.py "code dialog" "private rooms" "presence" "simulated camera" "rejoin" "video preset change"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: windows-vst-e2e-results
+          path: tests/ninjamzap/.out
+          include-hidden-files: true
 
   linux-x64:
     runs-on: ubuntu-latest

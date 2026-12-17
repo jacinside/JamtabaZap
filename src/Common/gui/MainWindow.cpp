@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include "video/TestAvMarks.h"
+#include "video/TestCamera.h"
 #include <QTimer>
 #include "LooperWindow.h"
 #include "LocalTrackView.h"
@@ -234,6 +235,13 @@ void MainWindow::setCameraComboVisibility(bool show)
 
 void MainWindow::initializeCamera(const QString &cameraDeviceName)
 {
+    if (TestCamera::enabled()) {
+        if (!testCamera)
+            testCamera = new TestCamera(this);
+        testCamera->start(videoFrameGrabber);
+        return;
+    }
+
     if (camera) {
         camera->unload();
         camera->deleteLater();
@@ -343,6 +351,14 @@ void MainWindow::runTestCommand(const QStringList &args)
     } else if (cmd == QStringLiteral("camera")) {
         if (cameraView)
             cameraView->activate(on);
+    } else if (cmd == QStringLiteral("testcamera")) { // testcamera <width>x<height>@<fps>
+        qInfo() << "JT_TEST testcamera" << (testCamera && testCamera->setMode(args.value(1)));
+    } else if (cmd == QStringLiteral("grab")) { // grab <file.png>: the window, as it looks in use
+        setEnabled(true);
+        qInfo() << "JT_TEST grab" << grab().save(args.value(1));
+        setEnabled(false);
+    } else if (cmd == QStringLiteral("codedialog")) { // codedialog <file.png> <text>...: types each text and accepts
+        driveCodeDialog(args.value(1), args.mid(2));
     } else if (cmd == QStringLiteral("channel")) { // channel add | channel remove <index>
         if (args.value(1) == QStringLiteral("add"))
             addChannelsGroup(-1);
@@ -390,6 +406,29 @@ void MainWindow::runTestCommand(const QStringList &args)
     } else if (cmd == QStringLiteral("quit")) {
         close();
     }
+}
+
+// Opens the dialog from its menu entry, and answers it once for each text, with a picture of it each time.
+void MainWindow::driveCodeDialog(const QString &picture, const QStringList &texts)
+{
+    auto answered = QSharedPointer<int>::create(0);
+    auto timer = new QTimer(this);
+    connect(timer, &QTimer::timeout, this, [=]() {
+        auto dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+        if (!dialog || *answered >= texts.size()) {
+            timer->deleteLater();
+            qInfo() << "JT_TEST codedialog closed after" << *answered << "answers, still open" << (dialog != nullptr);
+            if (dialog)
+                dialog->reject();
+            return;
+        }
+        dialog->setTextValue(texts.at(*answered));
+        const QString file = QString(picture).replace(QStringLiteral(".png"), QStringLiteral("-%1.png").arg(++*answered));
+        qInfo() << "JT_TEST codedialog" << dialog->labelText() << "grabbed" << dialog->grab().save(file);
+        dialog->accept();
+    });
+    timer->start(1500);
+    QTimer::singleShot(0, ui.actionJoinPrivateRoom, &QAction::trigger);
 }
 
 void MainWindow::showOldVideoNotice()
@@ -448,10 +487,15 @@ void MainWindow::changeCameraStatus(bool activated)
     }
 
     if (!activated) {
-        if (camera) {
-            camera->unload();
-            camera->deleteLater();
-            camera = nullptr;
+        if (camera || testCamera) {
+            if (camera) {
+                camera->unload();
+                camera->deleteLater();
+                camera = nullptr;
+            } else {
+                testCamera->deleteLater();
+                testCamera = nullptr;
+            }
 
             videoFrameGrabber->deleteLater();
             videoFrameGrabber = nullptr;
@@ -567,9 +611,8 @@ void MainWindow::selectNewCamera(int cameraIndex)
 
 void MainWindow::initializeCameraWidget()
 {
-    auto cameras = QCameraInfo::availableCameras();
-
-    if (!cameras.isEmpty()) {
+    // the synthetic ones work where there is no camera
+    if (!QCameraInfo::availableCameras().isEmpty() || TestCamera::enabled() || TestAvMarks::enabled()) {
 
         if (!cameraView) {
             QIcon webcamIcon = IconFactory::createWebcamIcon(tintColor);
