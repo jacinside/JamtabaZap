@@ -130,6 +130,18 @@ jobs:
         run: |
           export JT_VST_HOST="$(find bin -name vstsmoke.exe)" JT_VST="$(find bin -name JamtabaZapVST.dll)" JT_SERVER_EXE="$(find bin -name ninjamsrv.exe)"
           python tests/ninjamzap/suite.py "code dialog" "private rooms" "presence" "simulated camera" "rejoin" "video preset change"
+      - name: REAPER
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          JT_WIPE_SETTINGS: 1
+          PYTHONUTF8: 1
+        run: |
+          export JT_VST="$(find bin -name JamtabaZapVST.dll)" JT_SERVER_EXE="$(find bin -name ninjamsrv.exe)"
+          curl -sSfLo reaper-install.exe https://www.reaper.fm/files/7.x/reaper786_x64-install.exe
+          powershell -NoProfile -Command "Start-Process -Wait ./reaper-install.exe -ArgumentList '/S','/PORTABLE','/D=C:\reaper'"
+          ls /c/reaper | head -5
+          python tests/ninjamzap/reaper.py 'C:\reaper'
       - uses: actions/upload-artifact@v6
         if: always()
         with:

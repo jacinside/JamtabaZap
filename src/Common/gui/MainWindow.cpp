@@ -326,6 +326,8 @@ void MainWindow::initializeTestControl()
     auto timer = new QTimer(this);
     auto linesDone = new int(0);
     connect(timer, &QTimer::timeout, this, [=]() {
+        if (qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            return; // a person would have to close it first
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly))
             return;
@@ -1050,6 +1052,10 @@ void MainWindow::showMessageBox(const QString &title, const QString &text, QMess
     messageBox->setIcon(icon);
     messageBox->setWindowIcon(this->windowIcon());
     messageBox->setAttribute(Qt::WA_DeleteOnClose, true);
+    if (qEnvironmentVariableIsSet("JT_TEST_CONTROL")) { // nobody is there to close it
+        qInfo() << "JT_TEST message" << text;
+        QTimer::singleShot(1000, messageBox, &QDialog::accept);
+    }
     messageBox->show();
     messageBox->exec();
 }

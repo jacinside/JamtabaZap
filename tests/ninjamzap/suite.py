@@ -933,7 +933,7 @@ def s_private_rooms(ctx):
     join(second)
     check(ctx.sniff.wait_intervals(USER, "OGGv", heard + 2), "after which a good one works again")
 
-    ctx.jt.cmd("leave")  # a lost connection would leave its message open, with nobody to close it
+    ctx.jt.cmd("leave")
     time.sleep(2)
     ctx.sniff.stop()
     ctx.server.stop()
@@ -1389,8 +1389,9 @@ def s_video_preset_change(ctx):
     sizes = [stream_size(interval_stream(ctx, v, f"i{i}.h264")[0]) for i, v in enumerate(done)]
     print(f"    sizes per interval: {sizes}")
     check(all(a == b or b == (1280, 720) for a, b in zip(sizes, sizes[1:])), "the size changes at an interval boundary")
-    log = Sync(ctx.dir, ctx.server.port, 30).wait(50)
-    check(re.search(r"video PLAY: key=jamtaba:1", log) is not None, "the core plays it")
+    if not WINDOWS:  # the peers are built for the Mac only
+        log = Sync(ctx.dir, ctx.server.port, 30).wait(50)
+        check(re.search(r"video PLAY: key=jamtaba:1", log) is not None, "the core plays it")
     check(not ctx.jt.errors(), "no encoder errors")
 
 
