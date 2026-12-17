@@ -170,6 +170,7 @@ void Service::handleAllReceivedMessages()
 void Service::clear()
 {
     initialized = false;
+    inLobby = false;
     currentServer.reset();
 }
 
@@ -490,6 +491,13 @@ void Service::process(const AuthReplyMessage &msg)
         quint16 serverPort = socket->peerPort();
         currentServer.reset(new ServerInfo(serverIp, serverPort, serverMaxChannels));
 
+        if (!initialized && !privateRoomCode.isEmpty() && !inLobby) {
+            inLobby = true;
+            sendPublicChatMessage("!join " + privateRoomCode);
+            return;
+        }
+        inLobby = false;
+
         if (!initialized) {
             initialized = true;
 
@@ -502,9 +510,21 @@ void Service::process(const AuthReplyMessage &msg)
     // when user is not authenticated the socketErrorSlot is called and dispatch an error signal
 }
 
+void Service::leaveLobby(const QString &reason)
+{
+    // not from here: this runs while the socket's messages are being read
+    QMetaObject::invokeMethod(this, [this, reason]() {
+        if (!inLobby)
+            return;
+        clear(); // we never got into a room, so there is none to report as left
+        disconnectFromServer(true);
+        emit error(tr("Couldn't join the private room: %1").arg(reason));
+    }, Qt::QueuedConnection);
+}
+
 void Service::startServerConnection(const QString &serverIp, int serverPort,
                                     const QString &userName, const QList<ChannelMetadata> &channels,
-                                    const QString &password)
+                                    const QString &password, const QString &privateRoomCode)
 {
 
     clear(); // reset some internal state
@@ -520,6 +540,7 @@ void Service::startServerConnection(const QString &serverIp, int serverPort,
 
     this->userName = userName;
     this->password = password;
+    this->privateRoomCode = privateRoomCode;
     this->channels = channels;
 
     messagesHandler->initialize(socket);
@@ -604,6 +625,14 @@ bool Service::channelIsOutdate(const User &user, const UserChannel &serverChanne
 
 void Service::process(const ServerToClientChatMessage &msg)
 {
+    if (inLobby) { // it isn't a room: all that matters is whether the code was good
+        const auto lobbyPrefix = QStringLiteral("[lobby] ");
+        const QString text = msg.getCommand() == ChatCommandType::MSG ? msg.getArguments().at(1) : QString();
+        if (text.startsWith(lobbyPrefix) && !text.contains("joining room"))
+            leaveLobby(text.mid(lobbyPrefix.size()));
+        return;
+    }
+
     switch (msg.getCommand()) {
     case ChatCommandType::JOIN:
     {
@@ -669,6 +698,9 @@ void Service::process(const ServerToClientChatMessage &msg)
 
 void Service::process(const ConfigChangeNotifyMessage &msg)
 {
+    if (inLobby)
+        return;
+
     auto bpi = msg.getBpi();
     auto bpm = msg.getBpm();
 

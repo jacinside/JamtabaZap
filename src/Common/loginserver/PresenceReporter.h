@@ -18,7 +18,7 @@ class PresenceReporter : public QObject
 public:
     explicit PresenceReporter(QObject *parent = nullptr);
 
-    void connected(const QString &host, quint16 port, const QString &userName);
+    void connected(const QString &host, quint16 port, const QString &userName, const QString &roomCode = QString());
     void disconnected();
 
 private:
@@ -31,6 +31,7 @@ private:
     QString host;
     quint16 port = 0;
     QString userName;
+    QString roomCode; // of the private room, if we're in one: they all share a host and port
 };
 
 } // namespace login

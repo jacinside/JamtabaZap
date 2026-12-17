@@ -818,6 +818,10 @@
         <source>Video ...</source>
         <translation>비디오 ...</translation>
     </message>
+    <message>
+        <source>Join NinjamZap private room ...</source>
+        <translation>NinjamZap 비공개 방 참가 ...</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
@@ -1036,6 +1040,22 @@
     <message>
         <source>JamtabaZap version is %1</source>
         <translation>JamtabaZap 버전 %1</translation>
+    </message>
+    <message>
+        <source>Private room %1</source>
+        <translation>비공개 방 %1</translation>
+    </message>
+    <message>
+        <source>Join a private room</source>
+        <translation>비공개 방 참가</translation>
+    </message>
+    <message>
+        <source>Room code or invite link:</source>
+        <translation>방 코드 또는 초대 링크:</translation>
+    </message>
+    <message>
+        <source>That isn&apos;t a room code. It has 8 characters, like K7QM-2XA9.</source>
+        <translation>방 코드가 아닙니다. K7QM-2XA9처럼 8자리입니다.</translation>
     </message>
 </context>
 <context>
@@ -2212,6 +2232,13 @@
     <message>
         <source>You can&apos;t send messages using an empty user name!</source>
         <translation>사용자이름 없이 메시지를 전달 할 수 없습니다!</translation>
+    </message>
+</context>
+<context>
+    <name>ninjam::client::Service</name>
+    <message>
+        <source>Couldn&apos;t join the private room: %1</source>
+        <translation>비공개 방에 참가하지 못했습니다: %1</translation>
     </message>
 </context>
 </TS>

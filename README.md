@@ -12,6 +12,7 @@ A fork of [JamTaba](https://github.com/elieserdejesus/JamTaba), based on [defter
 - Video quality in Preferences > Video: SD, VGA or HD. The same tab turns off receiving video.
 - Audio quality in Preferences > Audio: Economy, Standard, High or Studio (64, 128, 192 or 256 kbps).
 - Video kept in step with audio in voice chat.
+- NinjamZap's private rooms: Ninjam > Join NinjamZap private room, with the room's code or its invite link. No account needed.
 
 ## Installing
 
@@ -32,7 +33,7 @@ JamTaba's [user guide](https://github.com/elieserdejesus/JamTaba/wiki/Jamtaba's-
 
 ## What it reports
 
-While you're in a room, JamtabaZap tells the NinjamZap service (`api.ninjamzap.com`) the room's address, your NINJAM name and that you use JamtabaZap on a desktop. This shows you in the NinjamZap apps' room list and notifies the people who follow the room. The service works out your country and approximate city from your IP address.
+While you're in a room, JamtabaZap tells the NinjamZap service (`api.ninjamzap.com`) the room's address (and its code, if it's a private room), your NINJAM name and that you use JamtabaZap on a desktop. This shows you in the NinjamZap apps' room list and notifies the people who follow the room. The service works out your country and approximate city from your IP address.
 
 It also sends a random id made once per installation, used to count how many people use JamtabaZap. It's kept in `install_id.txt`, in the JamtabaZap settings folder; delete the file to get a new one.
 

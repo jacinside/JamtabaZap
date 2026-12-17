@@ -12,6 +12,7 @@ Un fork de [JamTaba](https://github.com/elieserdejesus/JamTaba), basado en [la v
 - Calidad de video en Preferencias > Video: SD, VGA o HD. Ahí mismo se puede dejar de recibir video.
 - Calidad de audio en Preferencias > Audio: Económica, Estándar, Alta o Estudio (64, 128, 192 o 256 kbps).
 - Video en sincronía con el audio en el chat de voz.
+- Salas privadas de NinjamZap: Ninjam > Entrar a una sala privada de NinjamZap, con el código de la sala o su link de invitación. No hace falta tener cuenta.
 
 ## Instalación
 
@@ -32,7 +33,7 @@ La [guía de uso de JamTaba](https://github.com/elieserdejesus/JamTaba/wiki/Jamt
 
 ## Qué informa
 
-Mientras estás en una sala, JamtabaZap le informa al servicio de NinjamZap (`api.ninjamzap.com`) la dirección de la sala, tu nombre NINJAM y que usás JamtabaZap en una computadora. Así aparecés en la lista de salas de las apps de NinjamZap y se avisa a quienes siguen la sala. El servicio deduce tu país y tu ciudad aproximada de tu dirección IP.
+Mientras estás en una sala, JamtabaZap le informa al servicio de NinjamZap (`api.ninjamzap.com`) la dirección de la sala (y su código, si es privada), tu nombre NINJAM y que usás JamtabaZap en una computadora. Así aparecés en la lista de salas de las apps de NinjamZap y se avisa a quienes siguen la sala. El servicio deduce tu país y tu ciudad aproximada de tu dirección IP.
 
 También manda un identificador al azar, creado una sola vez por instalación, que sirve para contar cuántas personas usan JamtabaZap. Se guarda en `install_id.txt`, en la carpeta de configuración de JamtabaZap; si borrás el archivo, se crea uno nuevo.
 

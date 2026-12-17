@@ -298,13 +298,15 @@ void MainController::connectInNinjamServer(const ServerInfo &server)
 
     setupNinjamControllerSignals();
 
+    login::RoomInfo room(server.getHostName(), server.getPort(), server.getMaxUsers(), server.getMaxChannels());
+    room.setPrivateRoomCode(ninjamService ? ninjamService->getPrivateRoomCode() : QString());
+
     if (mainWindow)
-        mainWindow->enterInRoom(login::RoomInfo(server.getHostName(), server.getPort(), server.getMaxUsers(),
-                                                server.getMaxChannels()));
+        mainWindow->enterInRoom(room);
     else
         qCritical() << "mainWindow is null!";
 
-    presenceReporter.connected(server.getHostName(), server.getPort(), getUserName());
+    presenceReporter.connected(room.getName(), server.getPort(), getUserName(), room.getPrivateRoomCode());
 
     qCDebug(jtCore) << "starting ninjamController...";
 
@@ -1242,7 +1244,8 @@ void MainController::tryConnectInNinjamServer(const login::RoomInfo &ninjamRoom,
             userPass = ninjamRoom.getPreferredUserPass();
         }
 
-        this->ninjamService->startServerConnection(serverIp, serverPort, userName, channels, userPass);
+        this->ninjamService->startServerConnection(serverIp, serverPort, userName, channels, userPass,
+                                                   ninjamRoom.getPrivateRoomCode());
     } else {
         qCritical() << "user name not choosed yet!";
     }

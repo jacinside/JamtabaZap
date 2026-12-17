@@ -221,6 +221,7 @@ protected slots:
     void showNinjamOfficialWebPage();
 
     void showConnectWithPrivateServerDialog();
+    void showJoinPrivateRoomDialog();
     void showPrivateServerWindow();
 
     // view menu
@@ -238,6 +239,7 @@ protected slots:
     void showJamtabaTranslators();
 
     // private server
+    bool joinPrivateRoom(const QString &codeOrLink);
     void connectInPrivateServer(const QString &server, int serverPort, const QString &userName, const QString &password);
 
     // login service

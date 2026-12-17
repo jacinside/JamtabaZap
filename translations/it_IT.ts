@@ -819,6 +819,10 @@
         <source>Video ...</source>
         <translation>Video ...</translation>
     </message>
+    <message>
+        <source>Join NinjamZap private room ...</source>
+        <translation>Entra in una stanza privata di NinjamZap ...</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
@@ -1053,6 +1057,22 @@
     <message>
         <source>JamtabaZap version is %1</source>
         <translation>La versione di JamtabaZap e %1</translation>
+    </message>
+    <message>
+        <source>Private room %1</source>
+        <translation>Stanza privata %1</translation>
+    </message>
+    <message>
+        <source>Join a private room</source>
+        <translation>Entra in una stanza privata</translation>
+    </message>
+    <message>
+        <source>Room code or invite link:</source>
+        <translation>Codice della stanza o link di invito:</translation>
+    </message>
+    <message>
+        <source>That isn&apos;t a room code. It has 8 characters, like K7QM-2XA9.</source>
+        <translation>Questo non è un codice di stanza. Ha 8 caratteri, come K7QM-2XA9.</translation>
     </message>
 </context>
 <context>
@@ -2229,6 +2249,13 @@
     <message>
         <source>You can&apos;t send messages using an empty user name!</source>
         <translation>Non puoi mandare messaggi usando un nome utente vuoto!</translation>
+    </message>
+</context>
+<context>
+    <name>ninjam::client::Service</name>
+    <message>
+        <source>Couldn&apos;t join the private room: %1</source>
+        <translation>Impossibile entrare nella stanza privata: %1</translation>
     </message>
 </context>
 </TS>

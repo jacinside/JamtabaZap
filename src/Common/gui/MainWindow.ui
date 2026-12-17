@@ -429,6 +429,7 @@
     <property name="title">
      <string>Ninjam</string>
     </property>
+    <addaction name="actionJoinPrivateRoom"/>
     <addaction name="actionConnectWithPrivateServer"/>
     <addaction name="actionHostPrivateServer"/>
     <addaction name="separator"/>
@@ -517,6 +518,11 @@
   <action name="actionRecording">
    <property name="text">
     <string>Recording ...</string>
+   </property>
+  </action>
+  <action name="actionJoinPrivateRoom">
+   <property name="text">
+    <string>Join NinjamZap private room ...</string>
    </property>
   </action>
   <action name="actionConnectWithPrivateServer">

@@ -33,7 +33,7 @@ PresenceReporter::PresenceReporter(QObject *parent) :
     connect(&heartbeat, &QTimer::timeout, this, [this]() { post("/presence/connected", true); });
 }
 
-void PresenceReporter::connected(const QString &host, quint16 port, const QString &userName)
+void PresenceReporter::connected(const QString &host, quint16 port, const QString &userName, const QString &roomCode)
 {
     if (!this->host.isEmpty())
         disconnected();
@@ -41,6 +41,7 @@ void PresenceReporter::connected(const QString &host, quint16 port, const QStrin
     this->host = host;
     this->port = port;
     this->userName = userName;
+    this->roomCode = roomCode;
     post("/presence/connected", true);
     heartbeat.start();
 }
@@ -72,6 +73,8 @@ void PresenceReporter::post(const QString &path, bool withSession)
         body["sessionId"] = sessionId;
         body["platform"] = QStringLiteral("jamtaba");
         body["formFactor"] = QStringLiteral("desktop");
+        if (!roomCode.isEmpty())
+            body["roomCode"] = roomCode;
     }
 
     if (!http) {

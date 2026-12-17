@@ -820,6 +820,10 @@
         <source>Video ...</source>
         <translation>ビデオ ...</translation>
     </message>
+    <message>
+        <source>Join NinjamZap private room ...</source>
+        <translation>NinjamZapのプライベートルームに参加 ...</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
@@ -1039,6 +1043,22 @@
     <message>
         <source>JamtabaZap version is %1</source>
         <translation>現在利用中のJamtabaZapのバージョンは%1です</translation>
+    </message>
+    <message>
+        <source>Private room %1</source>
+        <translation>プライベートルーム %1</translation>
+    </message>
+    <message>
+        <source>Join a private room</source>
+        <translation>プライベートルームに参加</translation>
+    </message>
+    <message>
+        <source>Room code or invite link:</source>
+        <translation>ルームコードまたは招待リンク:</translation>
+    </message>
+    <message>
+        <source>That isn&apos;t a room code. It has 8 characters, like K7QM-2XA9.</source>
+        <translation>ルームコードではありません。K7QM-2XA9 のような8文字のコードです。</translation>
     </message>
 </context>
 <context>
@@ -2218,6 +2238,13 @@
     <message>
         <source>You can&apos;t send messages using an empty user name!</source>
         <translation type="unfinished">空のユーザー名を使用してメッセージを送信することはできません!</translation>
+    </message>
+</context>
+<context>
+    <name>ninjam::client::Service</name>
+    <message>
+        <source>Couldn&apos;t join the private room: %1</source>
+        <translation>プライベートルームに参加できませんでした: %1</translation>
     </message>
 </context>
 </TS>

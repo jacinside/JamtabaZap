@@ -69,11 +69,14 @@ namespace client
         float getIntervalPeriod() const;
 
         void startServerConnection(const QString &serverIp, int serverPort, const QString &userName,
-                                   const QList<ChannelMetadata> &channels, const QString &password = "");
+                                   const QList<ChannelMetadata> &channels, const QString &password = "",
+                                   const QString &privateRoomCode = "");
         void disconnectFromServer(bool emitDisconnectedSignal);
 
         void voteToChangeBPM(quint16 newBPM);
         void voteToChangeBPI(quint16 newBPI);
+
+        QString getPrivateRoomCode() const { return privateRoomCode; } // empty in any other room
 
         inline ServerInfo *getCurrentServer() const { return currentServer.data(); }
 
@@ -148,6 +151,13 @@ namespace client
         bool initialized;
         QString userName;
         QString password;
+
+        // A server with private rooms takes us to its lobby first. There we send the room's code, and
+        // the server moves us in: it logs us in again, now in the room, or says why it can't.
+        QString privateRoomCode;
+        bool inLobby = false;
+        void leaveLobby(const QString &reason);
+
         QList<ChannelMetadata> channels; // channels names and voice chat flag
 
         NetworkUsageMeasurer totalUploadMeasurer;

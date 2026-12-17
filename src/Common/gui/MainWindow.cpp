@@ -14,6 +14,8 @@
 #include "widgets/ChatTabWidget.h"
 #include "PreferencesDialog.h"
 #include "PrivateServerDialog.h"
+#include "loginserver/PrivateRoomCode.h"
+#include <QInputDialog>
 #include "PrivateServerWindow.h"
 #include "chords/ChordsPanel.h"
 #include "chords/ChatChordsProgressionParser.h"
@@ -66,6 +68,8 @@ const quint32 MainWindow::DEFAULT_NETWORK_USAGE_UPDATE_PERIOD = 4000; // 4 secon
 const int MainWindow::PERFORMANCE_MONITOR_REFRESH_TIME = 200; //in miliseconds
 
 const QString MainWindow::JAMTABA_CHAT_BOT_NAME("JamtabaZap");
+
+static const QString PRIVATE_ROOMS_SERVER = QStringLiteral("video.ninjamzap.com:2091");
 
 using persistence::LocalInputTrackSettings;
 using persistence::Channel;
@@ -334,6 +338,8 @@ void MainWindow::runTestCommand(const QStringList &args)
     const bool on = args.value(1) == QStringLiteral("on");
     if (cmd == QStringLiteral("connect")) {
         connectInPrivateServer(args.value(1), args.value(2).toInt(), args.value(3), QString());
+    } else if (cmd == QStringLiteral("privateroom")) { // privateroom <code, link or message>
+        qInfo() << "JT_TEST privateroom" << joinPrivateRoom(args.mid(1).join(' '));
     } else if (cmd == QStringLiteral("camera")) {
         if (cameraView)
             cameraView->activate(on);
@@ -1593,7 +1599,9 @@ void MainWindow::enterInRoom(const login::RoomInfo &roomInfo)
     qCDebug(jtGUI) << "creating NinjamRoomWindow...";
     ninjamWindow.reset(createNinjamWindow(roomInfo, mainController));
 
-    auto tabText = QString("%1 [%2]").arg(roomInfo.getName()).arg(roomInfo.getPort());
+    auto tabText = roomInfo.getPrivateRoomCode().isEmpty()
+            ? QString("%1 [%2]").arg(roomInfo.getName()).arg(roomInfo.getPort())
+            : tr("Private room %1").arg(login::PrivateRoomCode::format(roomInfo.getPrivateRoomCode()));
     auto index = ui.contentTabWidget->addTab(ninjamWindow.data(), tabText);
     ui.contentTabWidget->setCurrentIndex(index);
 
@@ -2046,7 +2054,7 @@ void MainWindow::fillUserContextMenu(QMenu &menu, const QString &userFullName, b
         auto service = mainController->getNinjamService();
         if (service) {
             auto serverInfo = service->getCurrentServer();
-            if (serverInfo) {
+            if (serverInfo && service->getPrivateRoomCode().isEmpty()) { // the invite would only lead to the lobby
                 bool userIsAlreadyConnected = false;
                 for (const auto& user : serverInfo->getUsers()) {
                     if (ninjam::client::maskIpInUserFullName(user.getFullName()) == ninjam::client::maskIpInUserFullName(userFullName)) {
@@ -2628,6 +2636,35 @@ void MainWindow::showPrivateServerWindow()
     privateServerWindow->activateWindow();
 }
 
+bool MainWindow::joinPrivateRoom(const QString &codeOrLink)
+{
+    const QString code = login::PrivateRoomCode::fromText(codeOrLink);
+    if (code.isEmpty())
+        return false;
+
+    const QString testServer = qEnvironmentVariable("JT_TEST_PRIVATE_ROOMS"); // host:port
+    const QString server = testServer.isEmpty() ? PRIVATE_ROOMS_SERVER : testServer;
+    login::RoomInfo roomInfo(server.section(':', 0, 0), server.section(':', 1).toInt(), 8, 32);
+    roomInfo.setPrivateRoomCode(code);
+    tryEnterInRoom(roomInfo);
+    return true;
+}
+
+void MainWindow::showJoinPrivateRoomDialog()
+{
+    QInputDialog dialog(ui.centralWidget);
+    dialog.setWindowFlags(dialog.windowFlags() & ~Qt::WindowContextHelpButtonHint);
+    dialog.setWindowTitle(tr("Join a private room"));
+    const QString question = tr("Room code or invite link:");
+    dialog.setLabelText(question);
+    centerDialog(&dialog);
+    while (dialog.exec() == QDialog::Accepted) {
+        if (joinPrivateRoom(dialog.textValue()))
+            return;
+        dialog.setLabelText(tr("That isn't a room code. It has 8 characters, like K7QM-2XA9.") + "\n\n" + question);
+    }
+}
+
 void MainWindow::showConnectWithPrivateServerDialog()
 {
     auto privateServerDialog = new PrivateServerDialog(ui.centralWidget, mainController);
@@ -3109,6 +3146,8 @@ void MainWindow::setupSignals()
     connect(ui.actionNinjam_community_forum, &QAction::triggered, this, &MainWindow::showNinjamCommunityWebPage);
 
     connect(ui.actionNinjam_Official_Site, &QAction::triggered, this, &MainWindow::showNinjamOfficialWebPage);
+
+    connect(ui.actionJoinPrivateRoom, &QAction::triggered, this, &MainWindow::showJoinPrivateRoomDialog);
 
     connect(ui.actionConnectWithPrivateServer, &QAction::triggered, this, &MainWindow::showConnectWithPrivateServerDialog);
 

@@ -14,6 +14,7 @@ checks what reaches the wire (Sniffer) and what ninjamzap-core's real receiver d
 """
 import array
 import hashlib
+import hmac
 import http.server
 import json
 import math
@@ -59,7 +60,7 @@ def check(ok, what):
 class Server:
     count = 0
 
-    def __init__(self, workdir, video=True, extra=""):
+    def __init__(self, workdir, video=True, extra="", files=()):
         Server.count += 1
         self.name = f"nz-jtsuite-{os.getpid()}-{Server.count}"
         cfg = os.path.join(workdir, "server.cfg")
@@ -69,7 +70,8 @@ class Server:
                     f"RecvBufferKB 1024\nACL 0.0.0.0/0 allow\nDefaultTopic suite\nDefaultBPM {BPM}\nDefaultBPI {BPI}\n"
                     f"SetVotingThreshold 1\nSetVotingVoteTimeout 60\n{extra}")
         subprocess.run(["docker", "run", "--rm", "-d", "--name", self.name, "-p", "0:2049", "-w", "/opt/ninjam",
-                        "--entrypoint", "ninjamsrv", "-v", f"{cfg}:/opt/ninjam/test.cfg:ro", IMAGE, "test.cfg"],
+                        "--entrypoint", "ninjamsrv", "-v", f"{cfg}:/opt/ninjam/test.cfg:ro",
+                        *[a for f in files for a in ("-v", f"{f}:/opt/ninjam/{os.path.basename(f)}:ro")], IMAGE, "test.cfg"],
                        check=True, capture_output=True)
         out = ""
         for _ in range(50):  # the port mapping isn't always there right after docker run
@@ -811,6 +813,87 @@ def s_presence(ctx):
         other.stop()
 
 
+ROOM_SECRET = "test-secret"
+
+
+def room_code(payload):
+    """A code the private rooms server accepts, signed like hs-backend's room-token.ts."""
+    d = hmac.new(ROOM_SECRET.encode(), payload.encode(), hashlib.sha1).digest()
+    bits = (d[0] << 8) | d[1]
+    return payload + "".join("0123456789ABCDEFGHJKMNPQRSTVWXYZ"[(bits >> (5 * i)) & 31] for i in (2, 1, 0))
+
+
+def s_private_rooms(ctx):
+    """A private room's code, typed or inside an invite, goes through the server's lobby into the room."""
+    first, second, retired = room_code("K7QM2"), room_code("AB0C1"), room_code("ZZZZZ")
+    forged = first[:-1] + ("0" if first[-1] != "0" else "1")
+    revoked = os.path.join(ctx.dir, "revoked.txt")
+    with open(revoked, "w") as f:
+        f.write("# ninjamzap revoked room codes v1\n" + hmac.new(ROOM_SECRET.encode(), f"revoked:{retired}".encode(), hashlib.sha1).hexdigest()[:16] + "\n")
+    ctx.server = Server(ctx.dir, files=[revoked],
+                        extra="MOTDFile /opt/ninjam/motd-private.txt\n"
+                              "PrivateGroupMode 8\nPrivateGroupLobbySize 20\nPrivateGroupAllowChat no\n"
+                              f'PrivateGroupPublicPrefix ""\nPrivateGroupTokenSecret {ROOM_SECRET}\n'
+                              "PrivateGroupRevokedCodesFile /opt/ninjam/revoked.txt\nPrivateGroupTokenMaxFail 5\n")
+    url, posts = record_posts()
+    ctx.sniff = Sniffer(ctx.server.port)
+    ctx.sniff.chat(first)
+    outside = Sniffer(ctx.server.port, name="outside")
+    ctx.cleanup.append(outside.stop)
+    ctx.jt = Jamtaba(ctx.dir, marks=False, extra_env=dict(JT_TEST_PRESENCE_URL=url,
+                                                          JT_TEST_PRIVATE_ROOMS=f"localhost:{ctx.server.port}"))
+
+    def wait_log(text, mark, seconds=15):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if text in ctx.jt.log()[mark:]:
+                return True
+            time.sleep(0.2)
+        return False
+
+    def join(text):
+        mark = len(ctx.jt.log())
+        ctx.jt.cmd(f"privateroom {text}")
+        return mark
+
+    for text in ("hello", "K7QM-2XA", "https://www.ninjamzap.com/r/"):
+        check(wait_log("JT_TEST privateroom false", join(text)), f"{text!r} isn't taken for a code")
+    check(wait_log("invalid room code", join(forged)), "a made-up code: the server's answer reaches the user")
+    check(wait_log("no longer valid", join(retired)), "and so does that of a retired one")
+    check(ctx.jt.alive() and not posts, "neither counts as being in a room")
+
+    join(f"Join my room! https://www.ninjamzap.com/r/{first[:4].lower()}-{first[4:].lower()} See you there")
+    check(ctx.sniff.wait_intervals(USER, "OGGv", 2), "an invite with the link gets into the room, and its audio is heard there")
+    ctx.jt.cmd("camera on")
+    check(ctx.sniff.wait_intervals(USER, "H264", 2), "and its video too")
+    check(not outside.of(USER, "OGGv") and (USER, 0) not in outside.channels, "nothing reaches the lobby")
+    joined = [b for _, p, b in posts if p == "/presence/connected"]
+    check(joined and joined[0].get("roomCode") == first, "the presence says which private room it is")
+
+    ctx.jt.cmd("camera off")
+    ctx.sniff.stop()
+    ctx.sniff = Sniffer(ctx.server.port)
+    ctx.sniff.chat(second)
+    join(f"{second[:4]}-{second[4:]}")
+    check(ctx.sniff.wait_intervals(USER, "OGGv", 2), "another code moves straight to the other room")
+    check(wait_log("invalid room code", join(forged)) and ctx.jt.alive(), "and a wrong one leaves that room, with the server's answer")
+    heard = len(ctx.sniff.of(USER, "OGGv"))
+    join(second)
+    check(ctx.sniff.wait_intervals(USER, "OGGv", heard + 2), "after which a good one works again")
+
+    ctx.jt.cmd("leave")  # a lost connection would leave its message open, with nobody to close it
+    time.sleep(2)
+    ctx.sniff.stop()
+    ctx.server.stop()
+    ctx.server = Server(ctx.dir)
+    ctx.sniff = Sniffer(ctx.server.port)
+    ctx.jt.connect(ctx.server.port)
+    check(ctx.sniff.wait_intervals(USER, "OGGv", 2), "and then an ordinary room works as always")
+    last = [b for _, p, b in posts if p == "/presence/connected"][-1]
+    check("roomCode" not in last, "without the code in its presence")
+    check(ctx.jt.alive() and not ctx.jt.errors(), "no errors")
+
+
 def s_slow_login(ctx):
     """A server far away: its first message can arrive in two pieces, as it does through a cloud
     proxy. The client has to wait for it and send nothing before logging in."""
@@ -1450,6 +1533,7 @@ SCENARIOS = [
     ("update notice", s_update_notice),
     ("update notice fast answer", s_update_notice_fast_answer),
     ("presence", s_presence),
+    ("private rooms", s_private_rooms),
     ("vst plugin", s_vst_plugin),
     ("vst scanner", s_vst_scanner),
     ("vst real plugin", s_vst_real_plugin),

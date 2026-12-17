@@ -80,6 +80,10 @@ public:
     QString getPreferredUserName() const { return userCredentials.name; }
     QString getPreferredUserPass() const { return userCredentials.pass; }
 
+    // The room behind the server's lobby that this code opens, if any
+    void setPrivateRoomCode(const QString &code) { privateRoomCode = code; }
+    QString getPrivateRoomCode() const { return privateRoomCode; }
+
 protected:
 
     QString name;
@@ -102,6 +106,8 @@ protected:
     };
 
     UserCredentials userCredentials;
+
+    QString privateRoomCode;
 
     bool isPrivate;
 };
