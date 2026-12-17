@@ -12,6 +12,8 @@ on:
         description: Only run the Windows tests, with the builds of this run id
       scenarios:
         description: Scenarios of the suite to run there (words of their names), instead of the usual ones
+      reaper:
+        description: Also test in REAPER, the new plugin and those of these releases (new v3.0.0-beta.4)
 
 env:
   JAMTABA_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('3.0.0-dev.{0}', github.run_number) }}
@@ -103,7 +105,7 @@ jobs:
     needs: windows-vst-plugin
     if: ${{ !cancelled() && (needs.windows-vst-plugin.result == 'success' || inputs.builds_from) }}
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
@@ -133,18 +135,34 @@ jobs:
         run: |
           export JT_VST_HOST="$(find bin -name vstsmoke.exe)" JT_VST="$(find bin -name JamtabaZapVST.dll)" JT_SERVER_EXE="$(find bin -name ninjamsrv.exe)"
           python tests/ninjamzap/suite.py ${SCENARIOS:-code private presence simulated rejoin change}
+      # Only when asked for: REAPER's evaluation licence isn't for every push.
       - name: REAPER
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.reaper }}
         shell: bash
         env:
           JT_WIPE_SETTINGS: 1
           PYTHONUTF8: 1
+          GH_TOKEN: ${{ github.token }}
+          PLUGINS: ${{ inputs.reaper }}
         run: |
-          export JT_VST="$(find bin -name JamtabaZapVST.dll)" JT_SERVER_EXE="$(find bin -name ninjamsrv.exe)"
+          export JT_SERVER_EXE="$(find bin -name ninjamsrv.exe)"
           curl -sSfLo reaper-install.exe https://www.reaper.fm/files/7.x/reaper786_x64-install.exe
           powershell -NoProfile -Command "Start-Process -Wait ./reaper-install.exe -ArgumentList '/S','/PORTABLE','/D=C:\reaper'"
-          ls /c/reaper | head -5
-          python tests/ninjamzap/reaper.py 'C:\reaper'
+          choco install innoextract -y --no-progress | tail -2
+          gh release download v2.1.16 -R elieserdejesus/JamTaba -p Jamtaba.2.64.bits.installer.exe
+          innoextract -s -d jamtaba2 Jamtaba.2.64.bits.installer.exe
+          plugins=()
+          for plugin in $PLUGINS; do
+            if [ "$plugin" = new ]; then
+              plugins+=("$(find bin -name JamtabaZapVST.dll)")
+            else
+              mkdir -p "releases/$plugin"
+              gh release download "$plugin" -R "$GITHUB_REPOSITORY" -p JamtabaZap-VST-windows-x64.zip -O "releases/$plugin.zip"
+              unzip -q "releases/$plugin.zip" -d "releases/$plugin"
+              plugins+=("$(find "releases/$plugin" -name '*.dll')")
+            fi
+          done
+          python tests/ninjamzap/reaper.py 'C:\reaper' "$(find jamtaba2 -name JamtabaVST2.dll)" "${plugins[@]}"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
