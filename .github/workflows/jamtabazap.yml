@@ -158,7 +158,7 @@ jobs:
             else
               mkdir -p "releases/$plugin"
               gh release download "$plugin" -R "$GITHUB_REPOSITORY" -p JamtabaZap-VST-windows-x64.zip -O "releases/$plugin.zip"
-              unzip -q "releases/$plugin.zip" -d "releases/$plugin"
+              python -m zipfile -e "releases/$plugin.zip" "releases/$plugin"
               plugins+=("$(find "releases/$plugin" -name '*.dll')")
             fi
           done
